@@ -16,6 +16,8 @@ This framework provides a unified swif2-based automation system for event genera
 ### RBHG (Rory's Bethe-Heitler Generator)
 Electron-positron pair production via Bethe-Heitler process for exotic meson studies.
 
+See the [v114 phase factor study](generators/RBHG/phase_study/README.md) for angular sampling settings, Mac scans and initial results.
+
 ### SPIZG (Sergey's π⁰ Generator)
 Single π⁰ photoproduction generator for background studies and cross-section measurements.
 

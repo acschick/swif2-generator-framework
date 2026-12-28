@@ -204,6 +204,28 @@ def parse_flux_tagger_systems(value):
 #####################################################################################
 ## a.) The template file version that will be edited and compiled into an .exe:
 temp_fortran_file = get_config("FORTRAN_TEMPLATE", "temp_lepton_event_v113.f")
+# A literal default keeps this source compilable by the standalone Mac adapter.
+PHASE_MARKER = "16 ! PHASE_FACTOR"
+
+
+def phase_settings(template_path, value, explicit):
+    if isinstance(value, str) and value.lower() == "log":
+        value = -1  # Internal v114 code, distinct from all integer exponents.
+    elif type(value) is not int or not 0 <= value <= 2147483647:
+        raise ValueError("PHASE_FACTOR must be log or a nonnegative 32-bit integer")
+    with open(template_path) as source:
+        count = source.read().count(PHASE_MARKER)
+    if count == 1:
+        return {PHASE_MARKER: str(value)}
+    if explicit or count:
+        raise ValueError("PHASE_FACTOR requires one phase marker (use temp_lepton_v114.f)")
+    return {}
+
+
+phase_parameters = phase_settings(
+    os.path.join(RBHGHomeDirectory, "generators/RBHG/template_RBHG", temp_fortran_file),
+    get_config("PHASE_FACTOR", 16), "PHASE_FACTOR" in config)
+
 ## b.) The bash script that constitutes the swif job:
 if INTERACTIVE_MODE:
     RBHG_script = get_config("JOB_SCRIPT_INTERACTIVE", "swif2_RBHG_script_interactive.sh")
@@ -400,6 +422,7 @@ verbose_output        = get_config("VERBOSE_OUTPUT", False)              # Contr
 
 # Define GlueX and CPP Run Conditions                                                                                                                        
 experiment_parameters = {
+    **phase_parameters,
     "RBHG_XMIN": str(energy_fraction_x_min),
     "RBHG_XMAX": str(energy_fraction_x_max),
     "RBHG_ELO_GLUEX": str(get_config("GLUEX_PHOTON_ENERGY_MIN", 7.0)),            # GlueX: Minimum photon energy to generate
@@ -546,6 +569,10 @@ def create_rbhg_config(study_name, nametag, form_factor, lepton, BH_xsctn_formul
         "theta_max_deg": float(experiment_parameters[f"RBHG_THETAMAX{exp_suffix}"])
     }
     
+    if PHASE_MARKER in experiment_parameters:
+        phase = int(experiment_parameters[PHASE_MARKER])
+        exp_params["phase_factor"] = "log" if phase == -1 else phase
+
     # Determine run number if available
     run_number = None
     if RUN_PERIOD:
@@ -1495,16 +1522,12 @@ def MakeConfigReport(study_name, nametag, form_factor, PolDeg, run_period, lepto
 
 ### Fortran File
 def fortran_basename(fortran_file):
-    # Using regex to extract full name for renaming template file, and creating .exe's
-    match = re.search(r"temp_(.+)\.f", fortran_file)
-    if match:
-        fortran_file_basename = match.group(1)  # removing .f
-        extracted_string = "RBHG version = " + fortran_file_basename
-        #print(extracted_string)  # prints "lepton_event_v108"
-    else:
-        print("Couldn't find RBHG version. Perhaps you named the template file wrong?")
-
-    return fortran_file_basename
+    # Accept both the historical temp_ prefix and files returned from the local
+    # editing workflow, e.g. lepton_v114.f. Only remove an actual leading prefix.
+    stem, extension = os.path.splitext(os.path.basename(fortran_file))
+    if extension.lower() != ".f" or not stem:
+        raise ValueError(f"Expected a fixed-form .f generator source: {fortran_file}")
+    return stem[5:] if stem.startswith("temp_") else stem
 
         
 def determine_RBHG_fortran_ver(fortran_file):
